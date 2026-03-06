@@ -1,6 +1,5 @@
 
 
-
 const BASE_URL = 'http://localhost:8080/api';
 
 
@@ -58,9 +57,24 @@ const handleResponse = async (res) => {
 // ─── Auth ──────────────────────────────────────────────────────────────────────
 export const authAPI = {
   register: (body) =>
-    fetch(`${BASE_URL}/auth/register`, { method: 'POST', headers: publicHeaders(), body: JSON.stringify(body) }).then(handleResponse),
+    fetch(`${BASE_URL}/auth/register`, {
+      method: 'POST', headers: publicHeaders(), body: JSON.stringify(body)
+    }).then(handleResponse),
+
   login: (body) =>
-    fetch(`${BASE_URL}/auth/login`, { method: 'POST', headers: publicHeaders(), body: JSON.stringify(body) }).then(handleResponse),
+    fetch(`${BASE_URL}/auth/login`, {
+      method: 'POST', headers: publicHeaders(), body: JSON.stringify(body)
+    }).then(handleResponse),
+
+  forgotPassword: (email) =>
+    fetch(`${BASE_URL}/auth/forgot-password`, {
+      method: 'POST', headers: publicHeaders(), body: JSON.stringify({ email })
+    }).then(handleResponse),
+
+  resetPassword: (token, newPassword) =>
+    fetch(`${BASE_URL}/auth/reset-password`, {
+      method: 'POST', headers: publicHeaders(), body: JSON.stringify({ token, newPassword })
+    }).then(handleResponse),
 };
 
 // ─── Cars ──────────────────────────────────────────────────────────────────────
@@ -351,6 +365,8 @@ export const customerAPI = {
     fetch(`${BASE_URL}/customer/license/submit`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) }).then(handleResponse),
   getLicenseStatus: () =>
     fetch(`${BASE_URL}/customer/license/status`, { headers: authHeaders() }).then(handleResponse),
+  cancelBooking: (id) =>
+    fetch(`${BASE_URL}/customer/bookings/${id}/cancel`, { method: 'POST', headers: authHeaders() }).then(handleResponse),
   raiseDispute: (body) =>
     fetch(`${BASE_URL}/customer/disputes`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(body) }).then(handleResponse),
   getDisputes: () =>
@@ -407,4 +423,28 @@ export const adminExtAPI = {
     fetch(`${BASE_URL}/admin/fraud/suspicious-users`, { headers: authHeaders() }).then(handleResponse),
   getPaymentFailures: () =>
     fetch(`${BASE_URL}/admin/fraud/payment-failures`, { headers: authHeaders() }).then(handleResponse),
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADD THIS BLOCK at the very END of your existing api.js file
+// (after the last closing `};` of adminAPI)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Razorpay ─────────────────────────────────────────────────────────────────
+export const razorpayAPI = {
+  // STEP 1: Create order → get razorpayOrderId + keyId from backend
+  createOrder: (bookingId) =>
+    fetch(`${BASE_URL}/razorpay/create-order`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ bookingId }),
+    }).then(handleResponse),
+
+  // STEP 2: Verify payment signature after checkout completes
+  verify: (body) =>
+    fetch(`${BASE_URL}/razorpay/verify`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(body),
+    }).then(handleResponse),
 };

@@ -1,104 +1,70 @@
-// import React, { useState, useEffect, useRef } from 'react';
+// import React, { useState } from 'react';
 // import { authAPI } from '../../services/api';
 // import { useAuth } from '../../context/AuthContext';
 
-// export default function LoginPage({ onDone, onNavigateRegister }) {
+// export default function LoginPage({ onDone, onNavigateRegister, onNavigateForgot }) {
 //   const { login } = useAuth();
 //   const [email, setEmail] = useState('');
 //   const [password, setPassword] = useState('');
 //   const [loading, setLoading] = useState(false);
 //   const [error, setError] = useState('');
 //   const [showPw, setShowPw] = useState(false);
-//   const [focused, setFocused] = useState('');
-//   const canvasRef = useRef(null);
-//   const rafRef = useRef(null);
 
-//   /* ── Mesh-gradient canvas ───────────────────────────────────────────── */
-//   useEffect(() => {
-//     const canvas = canvasRef.current;
-//     const ctx = canvas.getContext('2d');
+//   /* ── OAuth ── */
+//   const handleOAuth = (provider) => {
+//     window.location.href = `http://localhost:8080/oauth2/authorize/${provider}`;
+//   };
 
-//     const resize = () => {
-//       canvas.width = window.innerWidth;
-//       canvas.height = window.innerHeight;
-//     };
-//     resize();
-//     window.addEventListener('resize', resize);
-
-//     const orbs = [
-//       { cx: 0.18, cy: 0.22, r: 0.55, cr: '144,67,213', spd: 0.00028 },
-//       { cx: 0.80, cy: 0.18, r: 0.50, cr: '104,33,121', spd: 0.00022 },
-//       { cx: 0.88, cy: 0.80, r: 0.58, cr: '77,61,114', spd: 0.00018 },
-//       { cx: 0.25, cy: 0.85, r: 0.45, cr: '190,116,190', spd: 0.00032 },
-//       { cx: 0.55, cy: 0.48, r: 0.38, cr: '21,69,237', spd: 0.00020 },
-//       { cx: 0.68, cy: 0.65, r: 0.40, cr: '95,17,148', spd: 0.00025 },
-//     ];
-
-//     let t = 0;
-//     const draw = (ts) => {
-//       t = ts;
-//       const W = canvas.width, H = canvas.height;
-//       ctx.fillStyle = '#020003';
-//       ctx.fillRect(0, 0, W, H);
-//       orbs.forEach((o, i) => {
-//         const px = (o.cx + Math.sin(t * o.spd + i * 1.7) * 0.14) * W;
-//         const py = (o.cy + Math.cos(t * o.spd + i * 1.2) * 0.11) * H;
-//         const rad = o.r * Math.max(W, H) * 0.7;
-//         const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-//         g.addColorStop(0, `rgba(${o.cr},0.55)`);
-//         g.addColorStop(0.45, `rgba(${o.cr},0.18)`);
-//         g.addColorStop(1, `rgba(${o.cr},0)`);
-//         ctx.fillStyle = g;
-//         ctx.beginPath();
-//         ctx.arc(px, py, rad, 0, Math.PI * 2);
-//         ctx.fill();
-//       });
-//       ctx.fillStyle = 'rgba(255,255,255,0.012)';
-//       for (let i = 0; i < 120; i++) {
-//         ctx.fillRect(Math.random() * W, Math.random() * H, 1, 1);
-//       }
-//       rafRef.current = requestAnimationFrame(draw);
-//     };
-
-//     rafRef.current = requestAnimationFrame(draw);
-//     return () => {
-//       cancelAnimationFrame(rafRef.current);
-//       window.removeEventListener('resize', resize);
-//     };
-//   }, []);
-
-//   /* ── Normalize role from backend ─────────────────────────────────────── */
-//   // Backend DB has both "VENDOR" (role_id 1-4) and "ROLE_VENDOR" (role_id 5-8).
-//   // This ensures the frontend always works with the ROLE_ prefix format.
+//   /* ── Role normalizer ── */
 //   const normalizeRole = (role) => {
 //     if (!role) return 'ROLE_CUSTOMER';
 //     const r = String(role).toUpperCase().trim();
-//     if (r.startsWith('ROLE_')) return r;
-//     return `ROLE_${r}`;
+//     return r.startsWith('ROLE_') ? r : `ROLE_${r}`;
 //   };
 
-//   /* ── Auth ───────────────────────────────────────────────────────────── */
+//   /* ── Submit ── */
 //   const handleSubmit = async (e) => {
 //     e.preventDefault();
-//     setLoading(true);
-//     setError('');
+//     setLoading(true); setError('');
+
 //     try {
 //       const res = await authAPI.login({ email, password });
-//       if (res.success && res.data) {
-//         const { accessToken, refreshToken, ...rest } = res.data;
+//       console.log('LOGIN RAW RESPONSE:', JSON.stringify(res, null, 2));
 
-//         // ✅ FIX: Keep role inside userData, normalize it so both
-//         //    "VENDOR" and "ROLE_VENDOR" from DB both work correctly.
-//         const normalizedRole = normalizeRole(rest.role);
-//         const userData = { ...rest, role: normalizedRole };
-
-//         login(userData, accessToken, refreshToken);
-//         onDone?.(normalizedRole);
-//       } else {
-//         setError(res.message || 'Login failed');
+//       if (res && res.success === false) {
+//         setError(res.message || 'Login failed. Please check your credentials.');
+//         return;
 //       }
+
+//       let payload = null;
+//       if (res?.data?.accessToken) payload = res.data;
+//       else if (res?.accessToken) payload = res;
+//       else {
+//         setError(res?.message || res?.data?.message || 'Login failed — server did not return an access token.');
+//         return;
+//       }
+
+//       const { accessToken, refreshToken, ...rest } = payload;
+//       const normalizedRole = normalizeRole(rest.role);
+//       const userData = {
+//         ...rest,
+//         role: normalizedRole,
+//         email: rest.email || email,
+//         fullName: rest.fullName || rest.full_name || '',
+//         userId: rest.userId || rest.id || null,
+//       };
+
+//       login(userData, accessToken, refreshToken ?? null);
+//       onDone?.(normalizedRole);
+
 //     } catch (err) {
-//       setError(err.message || 'Connection error');
+//       console.error('Login exception:', err);
+//       if (err.message?.includes('Failed to fetch'))
+//         setError('Cannot connect to server. Make sure the backend is running on port 8080.');
+//       else if (err.message?.includes('401') || err.message?.includes('Unauthorized'))
+//         setError('Invalid email or password.');
+//       else
+//         setError(err.message || 'Connection error. Please try again.');
 //     } finally {
 //       setLoading(false);
 //     }
@@ -107,386 +73,455 @@
 //   return (
 //     <>
 //       <style>{`
-//         @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Manrope:wght@300;400;500;600;700&display=swap');
+//         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Serif+Display&display=swap');
+
 //         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 //         .lg-root {
-//           min-height: 100vh; width: 100%;
-//           display: flex; align-items: center; justify-content: center;
-//           position: relative; overflow: hidden;
-//           font-family: 'Manrope', sans-serif;
+//           min-height: 100vh;
+//           display: grid;
+//           grid-template-columns: 1fr 1fr;
+//           font-family: 'DM Sans', sans-serif;
+//           background: #f5f4f0;
 //         }
-//         .lg-canvas { position: absolute; inset: 0; width:100%; height:100%; }
-//         .lg-orb {
-//           position: absolute; border-radius: 50%;
-//           filter: blur(70px); pointer-events: none;
-//           animation: orbDrift ease-in-out infinite alternate;
-//         }
-//         @keyframes orbDrift {
-//           from { transform: translate(0,0) scale(1);   opacity:.7; }
-//           to   { transform: translate(30px,-24px) scale(1.1); opacity:1; }
-//         }
-//         .lg-pt {
-//           position: absolute; border-radius: 50%;
-//           background: rgba(190,116,190,0.7);
-//           animation: ptRise linear infinite;
-//           pointer-events: none;
-//         }
-//         @keyframes ptRise {
-//           0%   { transform: translateY(110vh) scale(0); opacity:0; }
-//           8%   { opacity:1; }
-//           92%  { opacity:.5; }
-//           100% { transform: translateY(-10vh) scale(1); opacity:0; }
-//         }
-//         .lg-wrap {
-//           position: relative; z-index: 10;
-//           display: flex;
-//           width: min(700px, calc(100vw - 32px));
-//           min-height: 590px;
-//           border-radius: 30px; overflow: hidden;
-//           box-shadow:
-//             0 0 0 1px rgba(190,116,190,0.18),
-//             0 40px 100px rgba(2,0,3,0.75),
-//             inset 0 1px 0 rgba(255,255,255,0.08);
-//           animation: cardIn 0.7s cubic-bezier(0.16,1,0.3,1) both;
-//         }
-//         @keyframes cardIn {
-//           from { opacity:0; transform: translateY(28px) scale(0.97); }
-//           to   { opacity:1; transform: translateY(0)    scale(1); }
-//         }
+
+//         /* ── Left panel ── */
 //         .lg-left {
-//           width: 320px; flex-shrink: 0;
-//           padding: 52px 38px;
-//           background: linear-gradient(160deg,
-//             rgba(104,33,121,0.85) 0%,
-//             rgba(77,61,114,0.9) 45%,
-//             rgba(2,0,3,0.92) 100%);
-//           backdrop-filter: blur(20px);
-//           -webkit-backdrop-filter: blur(20px);
-//           border-right: 1px solid rgba(190,116,190,0.15);
-//           display: flex; flex-direction: column; justify-content: space-between;
-//           position: relative; overflow: hidden;
+//           background: #0f1117;
+//           display: flex;
+//           flex-direction: column;
+//           justify-content: space-between;
+//           padding: 48px 52px;
+//           position: relative;
+//           overflow: hidden;
 //         }
 //         .lg-left::before {
-//           content:'';
-//           position: absolute; top:-80px; right:-80px;
-//           width: 260px; height: 260px; border-radius: 50%;
-//           background: radial-gradient(circle, rgba(144,67,213,0.5) 0%, transparent 65%);
-//           animation: orbDrift 5s ease-in-out infinite alternate;
+//           content: '';
+//           position: absolute;
+//           top: -120px; right: -80px;
+//           width: 380px; height: 380px;
+//           border-radius: 50%;
+//           background: radial-gradient(circle, rgba(99,102,241,0.18) 0%, transparent 70%);
+//           pointer-events: none;
 //         }
 //         .lg-left::after {
-//           content:'';
-//           position: absolute; bottom:-60px; left:-50px;
-//           width: 200px; height: 200px; border-radius: 50%;
-//           background: radial-gradient(circle, rgba(21,69,237,0.35) 0%, transparent 65%);
-//           animation: orbDrift 7s ease-in-out 2s infinite alternate-reverse;
+//           content: '';
+//           position: absolute;
+//           bottom: -100px; left: -60px;
+//           width: 300px; height: 300px;
+//           border-radius: 50%;
+//           background: radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 70%);
+//           pointer-events: none;
 //         }
-//         .lg-logo {
-//           display: flex; align-items: center; gap: 11px;
-//           margin-bottom: 44px; position: relative; z-index:1;
+
+//         .lg-brand {
+//           font-family: 'DM Serif Display', serif;
+//           font-size: 26px;
+//           color: #fff;
+//           letter-spacing: -0.3px;
 //         }
-//         .lg-logo-icon {
-//           width: 44px; height: 44px; border-radius: 13px;
-//           background: linear-gradient(135deg, #9043d5, #4118a0);
-//           display: flex; align-items: center; justify-content: center;
-//           font-size: 21px; flex-shrink:0;
-//           box-shadow: 0 0 20px rgba(144,67,213,0.65), 0 0 40px rgba(144,67,213,0.2);
-//         }
-//         .lg-brand-name {
-//           font-family: 'Syne', sans-serif;
-//           font-size: 19px; font-weight: 800; color: #fff; letter-spacing: 0.3px;
-//         }
-//         .lg-brand-name span { color: #c87bff; }
-//         .lg-brand-sub { font-size: 10.5px; color: rgba(255,255,255,0.32); margin-top: 2px; letter-spacing: 0.3px; }
-//         .lg-tagline {
-//           font-family: 'Syne', sans-serif;
-//           font-size: 36px; font-weight: 800;
-//           line-height: 1.12; color: #fff;
+//         .lg-brand span { color: #818cf8; }
+
+//         .lg-left-body { position: relative; z-index: 1; }
+//         .lg-left-tagline {
+//           font-family: 'DM Serif Display', serif;
+//           font-size: 38px;
+//           line-height: 1.22;
+//           color: #fff;
 //           letter-spacing: -0.5px;
-//           position: relative; z-index:1;
+//           margin-bottom: 20px;
 //         }
-//         .lg-tagline span { color: #be74be; }
-//         .lg-feats { position: relative; z-index:1; }
-//         .lg-feat {
-//           display: flex; align-items: center; gap: 10px;
-//           color: rgba(255,255,255,0.38); font-size: 12px; margin-top: 14px;
+//         .lg-left-tagline em { font-style: italic; color: #818cf8; }
+
+//         .lg-left-desc {
+//           font-size: 15px;
+//           color: rgba(255,255,255,0.42);
+//           line-height: 1.65;
+//           max-width: 320px;
 //         }
-//         .lg-feat-pip {
-//           width: 5px; height: 5px; border-radius: 50%; flex-shrink:0;
-//           background: linear-gradient(135deg, #9043d5, #be74be);
-//           box-shadow: 0 0 7px rgba(144,67,213,0.9);
+
+//         .lg-features { display: flex; flex-direction: column; gap: 12px; }
+//         .lg-feature {
+//           display: flex; align-items: center; gap: 12px;
+//           font-size: 14px;
+//           color: rgba(255,255,255,0.45);
 //         }
+//         .lg-feature-dot {
+//           width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+//           background: #6366f1;
+//           box-shadow: 0 0 8px rgba(99,102,241,0.7);
+//         }
+
+//         /* ── Right panel ── */
 //         .lg-right {
-//           flex: 1;
-//           padding: 52px 48px;
-//           background: rgba(7,3,18,0.88);
-//           backdrop-filter: blur(32px);
-//           -webkit-backdrop-filter: blur(32px);
-//           display: flex; flex-direction: column; justify-content: center;
+//           display: flex;
+//           align-items: center;
+//           justify-content: center;
+//           padding: 40px 32px;
+//           overflow-y: auto;
 //         }
-//         .lg-title {
-//           font-family: 'Syne', sans-serif;
-//           font-size: 28px; font-weight: 800; color: #ede8ff;
-//           letter-spacing: -0.4px; margin-bottom: 5px;
+
+//         .lg-form-wrap {
+//           width: 100%;
+//           max-width: 400px;
 //         }
-//         .lg-sub { font-size: 13px; color: rgba(200,170,255,0.38); margin-bottom: 30px; }
-//         .lg-field { margin-bottom: 17px; }
+
+//         .lg-form-title {
+//           font-family: 'DM Serif Display', serif;
+//           font-size: 28px;
+//           color: #0f1117;
+//           letter-spacing: -0.4px;
+//           margin-bottom: 4px;
+//         }
+//         .lg-form-sub {
+//           font-size: 14px;
+//           color: #8b8fa8;
+//           margin-bottom: 28px;
+//         }
+
+//         /* ── OAuth ── */
+//         .lg-oauth { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+//         .lg-oauth-btn {
+//           display: flex; align-items: center; justify-content: center; gap: 8px;
+//           padding: 11px 16px;
+//           background: #fff;
+//           border: 1.5px solid #e2e4ec;
+//           border-radius: 10px;
+//           color: #1a1d2e;
+//           font-family: 'DM Sans', sans-serif;
+//           font-size: 13.5px; font-weight: 500;
+//           cursor: pointer;
+//           transition: border-color .18s, box-shadow .18s;
+//           white-space: nowrap;
+//         }
+//         .lg-oauth-btn:hover {
+//           border-color: #6366f1;
+//           box-shadow: 0 2px 12px rgba(99,102,241,0.12);
+//         }
+
+//         /* ── Divider ── */
+//         .lg-divider {
+//           display: flex; align-items: center; gap: 12px;
+//           margin-bottom: 20px;
+//         }
+//         .lg-divider::before, .lg-divider::after {
+//           content: ''; flex: 1; height: 1px; background: #e2e4ec;
+//         }
+//         .lg-divider span { font-size: 12px; color: #b0b3c8; white-space: nowrap; }
+
+//         /* ── Field ── */
+//         .lg-field { margin-bottom: 14px; }
+
 //         .lg-lbl {
-//           display: block; font-size: 10.5px; font-weight: 700;
-//           letter-spacing: 1.1px; text-transform: uppercase;
-//           color: rgba(190,116,190,0.6); margin-bottom: 7px;
+//           display: flex; align-items: center; justify-content: space-between;
+//           font-size: 13px; font-weight: 600;
+//           color: #3d3f52; margin-bottom: 6px;
 //         }
+
+//         /* ── THIS IS THE FIX: the forgot password button ── */
+//         .lg-lbl-hint {
+//           font-size: 12px; font-weight: 500;
+//           color: #6366f1;
+//           cursor: pointer;
+//           transition: color .18s;
+//           background: none;
+//           border: none;
+//           font-family: 'DM Sans', sans-serif;
+//           padding: 0;
+//           text-decoration: none;
+//         }
+//         .lg-lbl-hint:hover { color: #4338ca; text-decoration: underline; }
+
 //         .lg-inp-wrap { position: relative; }
 //         .lg-inp {
-//           width: 100%; padding: 13px 16px;
-//           background: rgba(255,255,255,0.04);
-//           border: 1.5px solid rgba(190,116,190,0.16);
-//           border-radius: 12px; color: #ede8ff;
-//           font-family: 'Manrope', sans-serif; font-size: 14px;
-//           outline: none; transition: border-color .22s, background .22s, box-shadow .22s;
+//           width: 100%;
+//           padding: 11px 14px;
+//           background: #fff;
+//           border: 1.5px solid #e2e4ec;
+//           border-radius: 10px;
+//           color: #0f1117;
+//           font-family: 'DM Sans', sans-serif;
+//           font-size: 14px;
+//           outline: none;
+//           transition: border-color .18s, box-shadow .18s;
 //         }
-//         .lg-inp::placeholder { color: rgba(190,116,190,0.22); }
-//         .lg-inp:focus, .lg-inp.on {
-//           border-color: rgba(144,67,213,0.65);
-//           background: rgba(144,67,213,0.07);
-//           box-shadow: 0 0 0 3px rgba(144,67,213,0.14), 0 0 18px rgba(144,67,213,0.08);
+//         .lg-inp::placeholder { color: #c0c3d8; }
+//         .lg-inp:focus {
+//           border-color: #6366f1;
+//           box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
 //         }
-//         .lg-eye {
-//           position: absolute; right: 13px; top: 50%; transform: translateY(-50%);
-//           background: none; border: none; cursor: pointer; padding: 4px;
-//           font-size: 15px; color: rgba(190,116,190,0.3); transition: color .2s;
+//         .lg-inp.has-toggle { padding-right: 76px; }
+
+//         .lg-pass-toggle {
+//           position: absolute;
+//           right: 12px; top: 50%;
+//           transform: translateY(-50%);
+//           background: none; border: none;
+//           cursor: pointer;
+//           font-size: 12px;
+//           color: #8b8fa8;
+//           font-family: 'DM Sans', sans-serif;
+//           font-weight: 600;
+//           padding: 2px 4px;
+//           transition: color .18s;
 //         }
-//         .lg-eye:hover { color: rgba(190,116,190,.75); }
+//         .lg-pass-toggle:hover { color: #6366f1; }
+
+//         /* ── Error ── */
 //         .lg-err {
-//           display: flex; align-items: center; gap: 8px;
-//           background: rgba(220,38,38,0.1); border: 1px solid rgba(220,38,38,0.28);
-//           color: #fca5a5; padding: 11px 14px; border-radius: 10px;
-//           font-size: 13px; margin-bottom: 17px;
+//           background: #fef2f2;
+//           border: 1px solid #fecaca;
+//           color: #dc2626;
+//           padding: 10px 14px;
+//           border-radius: 10px;
+//           font-size: 13.5px;
+//           margin-bottom: 14px;
+//           line-height: 1.5;
 //         }
+
+//         /* ── Submit ── */
 //         .lg-btn {
-//           width: 100%; padding: 13.5px;
-//           background: linear-gradient(135deg, #9043d5 0%, #5119b0 55%, #4d3f72 100%);
-//           color: #fff; border: none; border-radius: 12px;
-//           font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700;
-//           cursor: pointer; letter-spacing: 0.2px; margin-top: 6px;
-//           box-shadow: 0 8px 28px rgba(144,67,213,0.45);
-//           transition: box-shadow .28s, background .28s;
-//           position: relative; overflow: hidden;
+//           width: 100%;
+//           padding: 13px;
+//           background: #4f46e5;
+//           color: #fff;
+//           border: none;
+//           border-radius: 10px;
+//           font-family: 'DM Sans', sans-serif;
+//           font-size: 15px; font-weight: 600;
+//           cursor: pointer;
+//           margin-top: 6px;
+//           transition: background .2s, box-shadow .2s, transform .12s;
+//           box-shadow: 0 4px 14px rgba(79,70,229,0.3);
+//           display: flex; align-items: center; justify-content: center; gap: 8px;
 //         }
-//         .lg-btn::after {
-//           content: '';
-//           position: absolute; inset: 0;
-//           background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 60%);
-//           border-radius: inherit; pointer-events:none;
-//         }
-//         .lg-btn::before {
-//           content: ''; position: absolute;
-//           top: 0; left: -100%; width: 60%; height: 100%;
-//           background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent);
-//           transform: skewX(-20deg); transition: left .55s;
-//         }
-//         .lg-btn:hover:not(:disabled)::before { left: 160%; }
 //         .lg-btn:hover:not(:disabled) {
-//           box-shadow: 0 12px 36px rgba(144,67,213,0.62);
-//           background: linear-gradient(135deg, #a050e5 0%, #6028c5 55%, #5a4a82 100%);
+//           background: #4338ca;
+//           box-shadow: 0 6px 20px rgba(79,70,229,0.4);
+//           transform: translateY(-1px);
 //         }
-//         .lg-btn:disabled { opacity: .48; cursor: not-allowed; }
-//         .lg-div {
-//           display: flex; align-items: center; gap: 12px;
-//           margin: 22px 0; color: rgba(190,116,190,0.22); font-size: 10.5px; letter-spacing: 1px;
+//         .lg-btn:active:not(:disabled) { transform: translateY(0); }
+//         .lg-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+//         .lg-spinner {
+//           width: 15px; height: 15px;
+//           border: 2px solid rgba(255,255,255,0.3);
+//           border-top-color: #fff;
+//           border-radius: 50%;
+//           animation: lgSpin .7s linear infinite;
 //         }
-//         .lg-div::before, .lg-div::after {
-//           content:''; flex:1; height:1px;
-//           background: linear-gradient(90deg, transparent, rgba(190,116,190,0.18), transparent);
+//         @keyframes lgSpin { to { transform: rotate(360deg); } }
+
+//         .lg-sw {
+//           text-align: center;
+//           margin-top: 18px;
+//           font-size: 13.5px;
+//           color: #8b8fa8;
 //         }
-//         .lg-sw { text-align: center; font-size: 13px; color: rgba(190,116,190,0.38); }
 //         .lg-sw button {
 //           background: none; border: none; cursor: pointer;
-//           font-family: 'Manrope', sans-serif;
-//           font-size: 13px; font-weight: 700; color: #c87bff;
-//           transition: color .2s;
+//           font-family: 'DM Sans', sans-serif;
+//           font-size: 13.5px; font-weight: 600;
+//           color: #4f46e5;
+//           transition: color .18s;
 //         }
-//         .lg-sw button:hover { color: #d89bff; text-decoration: underline; }
-//         @media (max-width: 680px) {
+//         .lg-sw button:hover { color: #4338ca; text-decoration: underline; }
+
+//         /* ── Responsive ── */
+//         @media (max-width: 768px) {
+//           .lg-root { grid-template-columns: 1fr; }
 //           .lg-left { display: none; }
-//           .lg-wrap  { width: calc(100vw - 32px); min-height: unset; }
-//           .lg-right { padding: 36px 26px; }
+//           .lg-right { padding: 32px 20px; }
+//         }
+//         @media (max-width: 440px) {
+//           .lg-oauth { grid-template-columns: 1fr; }
 //         }
 //       `}</style>
 
 //       <div className="lg-root">
-//         <canvas className="lg-canvas" ref={canvasRef} />
 
-//         {Array.from({ length: 20 }).map((_, i) => (
-//           <div key={i} className="lg-pt" style={{
-//             width: `${2 + Math.random() * 3}px`,
-//             height: `${2 + Math.random() * 3}px`,
-//             left: `${Math.random() * 100}%`,
-//             animationDuration: `${14 + Math.random() * 12}s`,
-//             animationDelay: `${Math.random() * 20}s`,
-//           }} />
-//         ))}
+//         {/* ── Left branding panel ── */}
+//         <div className="lg-left">
+//           <div className="lg-brand">Cargo<span>Rent</span></div>
 
-//         <div className="lg-wrap">
-//           <div className="lg-left">
-//             <div>
-//               <div className="lg-logo">
-//                 <div className="lg-logo-icon">🚘</div>
-//                 <div>
-//                   <div className="lg-brand-name">CARGO<span>RENT</span></div>
-//                   <div className="lg-brand-sub">Fleet Management Platform</div>
-//                 </div>
-//               </div>
-//               <div className="lg-tagline">
-//                 Drive<br />the <span>future</span><br />of fleet.
-//               </div>
+//           <div className="lg-left-body">
+//             <div className="lg-left-tagline">
+//               Welcome<br />back to<br /><em>your fleet.</em>
 //             </div>
-//             <div className="lg-feats">
+//             <div className="lg-left-desc" style={{ marginBottom: 32 }}>
+//               Sign in to manage bookings, track your vehicles, and stay on top of every trip.
+//             </div>
+
+//             <div className="lg-features">
 //               {[
+//                 'Real-time booking tracking',
 //                 'AI-based trust scoring',
 //                 'Multi-vendor fleet control',
 //                 'Zero hidden charges',
-//                 'Real-time booking tracking',
 //               ].map(f => (
-//                 <div className="lg-feat" key={f}>
-//                   <div className="lg-feat-pip" />
+//                 <div className="lg-feature" key={f}>
+//                   <div className="lg-feature-dot" />
 //                   {f}
 //                 </div>
 //               ))}
 //             </div>
 //           </div>
 
-//           <div className="lg-right">
-//             <div className="lg-title">Welcome back</div>
-//             <div className="lg-sub">Sign in to your CargoRent account</div>
+//           <div style={{ display: 'flex', alignItems: 'center', gap: 8, position: 'relative', zIndex: 1 }}>
+//             <div style={{
+//               width: 7, height: 7, borderRadius: '50%',
+//               background: '#10b981',
+//               boxShadow: '0 0 7px rgba(16,185,129,0.8)',
+//             }} />
+//             <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.28)', fontFamily: 'DM Sans, sans-serif' }}>
+//               All systems operational
+//             </span>
+//           </div>
+//         </div>
 
-//             {error && <div className="lg-err">⚠️ {error}</div>}
+//         {/* ── Right form panel ── */}
+//         <div className="lg-right">
+//           <div className="lg-form-wrap">
 
-//             <form onSubmit={handleSubmit}>
+//             <div className="lg-form-title">Sign in</div>
+//             <div className="lg-form-sub">Enter your credentials to access your account.</div>
+
+//             {/* OAuth */}
+//             <div className="lg-oauth">
+//               <button type="button" className="lg-oauth-btn" onClick={() => handleOAuth('google')}>
+//                 <svg width="15" height="15" viewBox="0 0 24 24">
+//                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+//                   <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+//                   <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
+//                   <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+//                 </svg>
+//                 Google
+//               </button>
+//               <button type="button" className="lg-oauth-btn" onClick={() => handleOAuth('github')}>
+//                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+//                   <path d="M12 2A10 10 0 002 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0012 2z" />
+//                 </svg>
+//                 GitHub
+//               </button>
+//             </div>
+
+//             <div className="lg-divider"><span>or continue with email</span></div>
+
+//             {error && <div className="lg-err">{error}</div>}
+
+//             <form onSubmit={handleSubmit} noValidate>
+
 //               <div className="lg-field">
 //                 <label className="lg-lbl">Email Address</label>
 //                 <input
-//                   className={`lg-inp${focused === 'email' ? ' on' : ''}`}
-//                   type="email" placeholder="you@company.com"
-//                   value={email} onChange={e => setEmail(e.target.value)}
-//                   onFocus={() => setFocused('email')} onBlur={() => setFocused('')}
-//                   required autoFocus
+//                   className="lg-inp"
+//                   type="email"
+//                   placeholder="you@company.com"
+//                   value={email}
+//                   onChange={e => setEmail(e.target.value)}
+//                   required
+//                   autoFocus
+//                   autoComplete="email"
 //                 />
 //               </div>
 
 //               <div className="lg-field">
-//                 <label className="lg-lbl">Password</label>
+//                 <div className="lg-lbl">
+//                   <span>Password</span>
+//                   {/* ✅ THE FIX: onClick now calls onNavigateForgot prop */}
+//                   <button
+//                     type="button"
+//                     className="lg-lbl-hint"
+//                     onClick={() => onNavigateForgot?.()}
+//                   >
+//                     Forgot password?
+//                   </button>
+//                 </div>
 //                 <div className="lg-inp-wrap">
 //                   <input
-//                     className={`lg-inp${focused === 'pw' ? ' on' : ''}`}
+//                     className="lg-inp has-toggle"
 //                     type={showPw ? 'text' : 'password'}
 //                     placeholder="Enter your password"
-//                     value={password} onChange={e => setPassword(e.target.value)}
-//                     onFocus={() => setFocused('pw')} onBlur={() => setFocused('')}
-//                     required style={{ paddingRight: 44 }}
+//                     value={password}
+//                     onChange={e => setPassword(e.target.value)}
+//                     required
+//                     autoComplete="current-password"
 //                   />
-//                   <button type="button" className="lg-eye" onClick={() => setShowPw(s => !s)}>
-//                     {showPw ? '🙈' : '👁'}
+//                   <button
+//                     type="button"
+//                     className="lg-pass-toggle"
+//                     onClick={() => setShowPw(s => !s)}
+//                   >
+//                     {showPw ? 'Hide' : 'Show'}
 //                   </button>
 //                 </div>
 //               </div>
 
-//               <button className="lg-btn" type="submit" disabled={loading}>
-//                 {loading ? 'Signing in…' : 'Sign In →'}
+//               <button
+//                 className="lg-btn"
+//                 type="submit"
+//                 disabled={loading || !email || !password}
+//               >
+//                 {loading
+//                   ? <><div className="lg-spinner" /> Signing in…</>
+//                   : 'Sign In'
+//                 }
 //               </button>
 //             </form>
 
-//             <div className="lg-div">or</div>
-
 //             <div className="lg-sw">
 //               Don't have an account?{' '}
-//               <button onClick={onNavigateRegister}>Create account</button>
+//               <button type="button" onClick={onNavigateRegister}>Create account</button>
 //             </div>
+
 //           </div>
 //         </div>
 //       </div>
 //     </>
 //   );
 // }
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { authAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
-export default function LoginPage({ onDone, onNavigateRegister }) {
+export default function LoginPage({ onDone, onNavigateRegister, onNavigateForgot }) {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [focused, setFocused] = useState('');
-  const canvasRef = useRef(null);
-  const rafRef = useRef(null);
+  const [oauthLoading, setOauthLoading] = useState(''); // 'google' | 'github' | ''
 
-  /* ── Mesh-gradient canvas ─────────────────────────────────────────── */
+  // ── Show error if redirected back from OAuth with ?error= ──────────────────
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    const orbs = [
-      { cx: 0.18, cy: 0.22, r: 0.55, cr: '144,67,213', spd: 0.00028 },
-      { cx: 0.80, cy: 0.18, r: 0.50, cr: '104,33,121', spd: 0.00022 },
-      { cx: 0.88, cy: 0.80, r: 0.58, cr: '77,61,114', spd: 0.00018 },
-      { cx: 0.25, cy: 0.85, r: 0.45, cr: '190,116,190', spd: 0.00032 },
-      { cx: 0.55, cy: 0.48, r: 0.38, cr: '21,69,237', spd: 0.00020 },
-      { cx: 0.68, cy: 0.65, r: 0.40, cr: '95,17,148', spd: 0.00025 },
-    ];
-
-    const draw = (ts) => {
-      const W = canvas.width, H = canvas.height;
-      ctx.fillStyle = '#020003';
-      ctx.fillRect(0, 0, W, H);
-      orbs.forEach((o, i) => {
-        const px = (o.cx + Math.sin(ts * o.spd + i * 1.7) * 0.14) * W;
-        const py = (o.cy + Math.cos(ts * o.spd + i * 1.2) * 0.11) * H;
-        const rad = o.r * Math.max(W, H) * 0.7;
-        const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-        g.addColorStop(0, `rgba(${o.cr},0.55)`);
-        g.addColorStop(0.45, `rgba(${o.cr},0.18)`);
-        g.addColorStop(1, `rgba(${o.cr},0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, rad, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.fillStyle = 'rgba(255,255,255,0.012)';
-      for (let i = 0; i < 120; i++) {
-        ctx.fillRect(Math.random() * W, Math.random() * H, 1, 1);
-      }
-      rafRef.current = requestAnimationFrame(draw);
-    };
-    rafRef.current = requestAnimationFrame(draw);
-
-    return () => {
-      cancelAnimationFrame(rafRef.current);
-      window.removeEventListener('resize', resize);
-    };
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get('error');
+    if (oauthError) {
+      setError('OAuth login failed: ' + decodeURIComponent(oauthError));
+      // Clean the URL
+      window.history.replaceState({}, '', window.location.pathname);
+    }
   }, []);
 
-  /* ── Role normalizer ─────────────────────────────────────────────── */
+  // ── OAuth redirect ─────────────────────────────────────────────────────────
+  const handleOAuth = (provider) => {
+    setOauthLoading(provider);
+    setError('');
+    // Small delay so the loading state renders before redirect
+    setTimeout(() => {
+      window.location.href = `http://localhost:8080/oauth2/authorize/${provider}`;
+    }, 100);
+  };
+
+  // ── Role normalizer ────────────────────────────────────────────────────────
   const normalizeRole = (role) => {
     if (!role) return 'ROLE_CUSTOMER';
     const r = String(role).toUpperCase().trim();
     return r.startsWith('ROLE_') ? r : `ROLE_${r}`;
   };
 
-  /* ══════════════════════════════════════════════════════════════════
-     FIXED handleSubmit — handles every possible backend response shape
-     ══════════════════════════════════════════════════════════════════ */
+  // ── Submit ─────────────────────────────────────────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -495,328 +530,457 @@ export default function LoginPage({ onDone, onNavigateRegister }) {
     try {
       const res = await authAPI.login({ email, password });
 
-      // ── STEP 1: Log the raw response so you can see what backend returns ──
-      console.log('🔍 LOGIN RAW RESPONSE:', JSON.stringify(res, null, 2));
-
-      // ── STEP 2: Handle explicit backend error ─────────────────────────────
-      // Backend returned { success: false, message: "Bad credentials" }
       if (res && res.success === false) {
         setError(res.message || 'Login failed. Please check your credentials.');
         return;
       }
 
-      // ── STEP 3: Unwrap payload ─────────────────────────────────────────────
-      // Shape A (your backend): { success: true, message: "...", data: { accessToken, role, ... } }
-      // Shape B (flat):         { accessToken, role, ... }
       let payload = null;
-
-      if (res && res.data && typeof res.data === 'object' && res.data.accessToken) {
-        // ✅ Shape A — wrapped response (this is what YOUR AuthController returns)
-        payload = res.data;
-      } else if (res && res.accessToken) {
-        // ✅ Shape B — flat response
-        payload = res;
-      } else {
-        // ❌ Neither shape has an accessToken — something went wrong
-        console.error('❌ No accessToken found in response:', res);
-        setError(
-          res?.message ||
-          res?.data?.message ||
-          'Login failed — server did not return an access token. Check console for details.'
-        );
+      if (res?.data?.accessToken) payload = res.data;
+      else if (res?.accessToken) payload = res;
+      else {
+        setError(res?.message || res?.data?.message || 'Login failed — server did not return a token.');
         return;
       }
 
-      // ── STEP 4: Validate required fields ──────────────────────────────────
-      if (!payload.accessToken) {
-        setError('Login failed — missing access token in server response.');
-        return;
-      }
-
-      // ── STEP 5: Build user data & call login() ─────────────────────────────
       const { accessToken, refreshToken, ...rest } = payload;
       const normalizedRole = normalizeRole(rest.role);
       const userData = {
         ...rest,
         role: normalizedRole,
-        // Ensure these key fields always exist on the userData object
-        email: rest.email || email,  // fallback to form email if not in response
+        email: rest.email || email,
         fullName: rest.fullName || rest.full_name || '',
         userId: rest.userId || rest.id || null,
       };
 
-      console.log('✅ Login success — userData:', userData, '| role:', normalizedRole);
-
-      // Save token + user to context/localStorage
       login(userData, accessToken, refreshToken ?? null);
-
-      // Navigate based on role
       onDone?.(normalizedRole);
 
     } catch (err) {
-      // Network error, CORS error, or JSON parse error
-      console.error('❌ Login exception:', err);
-
-      if (err.message?.includes('Failed to fetch')) {
+      if (err.message?.includes('Failed to fetch'))
         setError('Cannot connect to server. Make sure the backend is running on port 8080.');
-      } else if (err.message?.includes('401') || err.message?.includes('Unauthorized')) {
+      else if (err.message?.includes('401') || err.message?.includes('Unauthorized'))
         setError('Invalid email or password.');
-      } else {
+      else
         setError(err.message || 'Connection error. Please try again.');
-      }
     } finally {
       setLoading(false);
     }
   };
 
-  /* ── Render ─────────────────────────────────────────────────────── */
+  const canSubmit = email.trim() && password.trim() && !loading;
+
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Manrope:wght@300;400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Serif+Display&display=swap');
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+        /* ── Root layout ── */
         .lg-root {
-          min-height: 100vh; width: 100%;
-          display: flex; align-items: center; justify-content: center;
-          position: relative; overflow: hidden;
-          font-family: 'Manrope', sans-serif;
+          min-height: 100vh;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          font-family: 'DM Sans', sans-serif;
+          background: #f5f4f0;
         }
-        .lg-canvas { position: absolute; inset: 0; width:100%; height:100%; }
-        .lg-pt {
-          position: absolute; border-radius: 50%;
-          background: rgba(190,116,190,0.7);
-          animation: ptRise linear infinite;
-          pointer-events: none;
-        }
-        @keyframes orbDrift {
-          from { transform: translate(0,0) scale(1);          opacity:.7; }
-          to   { transform: translate(30px,-24px) scale(1.1); opacity:1;  }
-        }
-        @keyframes ptRise {
-          0%   { transform: translateY(110vh) scale(0); opacity:0; }
-          8%   { opacity:1; }
-          92%  { opacity:.5; }
-          100% { transform: translateY(-10vh) scale(1); opacity:0; }
-        }
-        .lg-wrap {
-          position: relative; z-index: 10;
-          display: flex;
-          width: min(700px, calc(100vw - 32px));
-          min-height: 590px;
-          border-radius: 30px; overflow: hidden;
-          box-shadow:
-            0 0 0 1px rgba(190,116,190,0.18),
-            0 40px 100px rgba(2,0,3,0.75),
-            inset 0 1px 0 rgba(255,255,255,0.08);
-          animation: cardIn 0.7s cubic-bezier(0.16,1,0.3,1) both;
-        }
-        @keyframes cardIn {
-          from { opacity:0; transform: translateY(28px) scale(0.97); }
-          to   { opacity:1; transform: translateY(0)    scale(1);    }
-        }
+
+        /* ── Left branding panel ── */
         .lg-left {
-          width: 320px; flex-shrink: 0;
-          padding: 52px 38px;
-          background: linear-gradient(160deg,
-            rgba(104,33,121,0.85) 0%,
-            rgba(77,61,114,0.9)  45%,
-            rgba(2,0,3,0.92)     100%);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border-right: 1px solid rgba(190,116,190,0.15);
-          display: flex; flex-direction: column; justify-content: space-between;
-          position: relative; overflow: hidden;
+          background: #0f1117;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 48px 52px;
+          position: relative;
+          overflow: hidden;
         }
         .lg-left::before {
-          content:''; position: absolute; top:-80px; right:-80px;
-          width:260px; height:260px; border-radius:50%;
-          background: radial-gradient(circle, rgba(144,67,213,0.5) 0%, transparent 65%);
-          animation: orbDrift 5s ease-in-out infinite alternate;
+          content: '';
+          position: absolute; top: -120px; right: -80px;
+          width: 380px; height: 380px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(99,102,241,0.18) 0%, transparent 70%);
+          pointer-events: none;
         }
         .lg-left::after {
-          content:''; position: absolute; bottom:-60px; left:-50px;
-          width:200px; height:200px; border-radius:50%;
-          background: radial-gradient(circle, rgba(21,69,237,0.35) 0%, transparent 65%);
-          animation: orbDrift 7s ease-in-out 2s infinite alternate-reverse;
+          content: '';
+          position: absolute; bottom: -100px; left: -60px;
+          width: 300px; height: 300px; border-radius: 50%;
+          background: radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 70%);
+          pointer-events: none;
         }
-        .lg-logo { display:flex; align-items:center; gap:11px; margin-bottom:44px; position:relative; z-index:1; }
-        .lg-logo-icon {
-          width:44px; height:44px; border-radius:13px;
-          background: linear-gradient(135deg, #9043d5, #4118a0);
-          display:flex; align-items:center; justify-content:center;
-          font-size:21px; flex-shrink:0;
-          box-shadow: 0 0 20px rgba(144,67,213,0.65), 0 0 40px rgba(144,67,213,0.2);
+        .lg-brand {
+          font-family: 'DM Serif Display', serif;
+          font-size: 26px; color: #fff; letter-spacing: -0.3px;
         }
-        .lg-brand-name { font-family:'Syne',sans-serif; font-size:19px; font-weight:800; color:#fff; letter-spacing:0.3px; }
-        .lg-brand-name span { color:#c87bff; }
-        .lg-brand-sub  { font-size:10.5px; color:rgba(255,255,255,0.32); margin-top:2px; letter-spacing:0.3px; }
+        .lg-brand span { color: #818cf8; }
+
+        .lg-left-body { position: relative; z-index: 1; }
         .lg-tagline {
-          font-family:'Syne',sans-serif; font-size:36px; font-weight:800;
-          line-height:1.12; color:#fff; letter-spacing:-0.5px; position:relative; z-index:1;
+          font-family: 'DM Serif Display', serif;
+          font-size: 38px; line-height: 1.22;
+          color: #fff; letter-spacing: -0.5px; margin-bottom: 20px;
         }
-        .lg-tagline span { color:#be74be; }
-        .lg-feats { position:relative; z-index:1; }
-        .lg-feat  { display:flex; align-items:center; gap:10px; color:rgba(255,255,255,0.38); font-size:12px; margin-top:14px; }
-        .lg-feat-pip {
-          width:5px; height:5px; border-radius:50%; flex-shrink:0;
-          background: linear-gradient(135deg,#9043d5,#be74be);
-          box-shadow: 0 0 7px rgba(144,67,213,0.9);
+        .lg-tagline em { font-style: italic; color: #818cf8; }
+        .lg-desc {
+          font-size: 15px; color: rgba(255,255,255,0.42);
+          line-height: 1.65; max-width: 320px; margin-bottom: 32px;
         }
+        .lg-features { display: flex; flex-direction: column; gap: 12px; }
+        .lg-feature {
+          display: flex; align-items: center; gap: 12px;
+          font-size: 14px; color: rgba(255,255,255,0.45);
+        }
+        .lg-feature-dot {
+          width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+          background: #6366f1; box-shadow: 0 0 8px rgba(99,102,241,0.7);
+        }
+        .lg-status {
+          display: flex; align-items: center; gap: 8px;
+          position: relative; z-index: 1;
+        }
+        .lg-status-dot {
+          width: 7px; height: 7px; border-radius: 50%;
+          background: #10b981; box-shadow: 0 0 7px rgba(16,185,129,0.8);
+        }
+        .lg-status-text { font-size: 12px; color: rgba(255,255,255,0.28); }
+
+        /* ── Right form panel ── */
         .lg-right {
-          flex:1; padding:52px 48px;
-          background: rgba(7,3,18,0.88);
-          backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
-          display:flex; flex-direction:column; justify-content:center;
+          display: flex; align-items: center; justify-content: center;
+          padding: 40px 32px; overflow-y: auto;
         }
-        .lg-title { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; color:#ede8ff; letter-spacing:-0.4px; margin-bottom:5px; }
-        .lg-sub   { font-size:13px; color:rgba(200,170,255,0.38); margin-bottom:30px; }
-        .lg-field { margin-bottom:17px; }
-        .lg-lbl   { display:block; font-size:10.5px; font-weight:700; letter-spacing:1.1px; text-transform:uppercase; color:rgba(190,116,190,0.6); margin-bottom:7px; }
-        .lg-inp-wrap { position:relative; }
+        .lg-form-wrap { width: 100%; max-width: 400px; }
+
+        .lg-title {
+          font-family: 'DM Serif Display', serif;
+          font-size: 28px; color: #0f1117;
+          letter-spacing: -0.4px; margin-bottom: 4px;
+        }
+        .lg-sub { font-size: 14px; color: #8b8fa8; margin-bottom: 28px; }
+
+        /* ── OAuth buttons ── */
+        .lg-oauth { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .lg-oauth-btn {
+          display: flex; align-items: center; justify-content: center; gap: 8px;
+          padding: 11px 16px;
+          border-radius: 10px;
+          font-family: 'DM Sans', sans-serif;
+          font-size: 13.5px; font-weight: 500;
+          cursor: pointer;
+          transition: all .18s;
+          white-space: nowrap;
+          position: relative;
+        }
+        /* Google: white with colored border */
+        .lg-oauth-btn.google {
+          background: #fff;
+          border: 1.5px solid #e2e4ec;
+          color: #1a1d2e;
+        }
+        .lg-oauth-btn.google:hover:not(:disabled) {
+          border-color: #4285F4;
+          box-shadow: 0 2px 12px rgba(66,133,244,0.15);
+        }
+        /* GitHub: dark with light text */
+        .lg-oauth-btn.github {
+          background: #24292f;
+          border: 1.5px solid #24292f;
+          color: #fff;
+        }
+        .lg-oauth-btn.github:hover:not(:disabled) {
+          background: #1b1f23;
+          box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+        }
+        .lg-oauth-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .lg-oauth-spinner {
+          width: 13px; height: 13px;
+          border: 2px solid rgba(0,0,0,0.15);
+          border-top-color: currentColor;
+          border-radius: 50%;
+          animation: lgSpin .7s linear infinite;
+        }
+        .github .lg-oauth-spinner {
+          border-color: rgba(255,255,255,0.2);
+          border-top-color: #fff;
+        }
+
+        /* ── Divider ── */
+        .lg-divider {
+          display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+        }
+        .lg-divider::before, .lg-divider::after {
+          content: ''; flex: 1; height: 1px; background: #e2e4ec;
+        }
+        .lg-divider span { font-size: 12px; color: #b0b3c8; white-space: nowrap; }
+
+        /* ── Fields ── */
+        .lg-field { margin-bottom: 14px; }
+        .lg-lbl {
+          display: flex; align-items: center; justify-content: space-between;
+          font-size: 13px; font-weight: 600; color: #3d3f52; margin-bottom: 6px;
+        }
+        .lg-forgot {
+          font-size: 12px; font-weight: 500; color: #6366f1;
+          cursor: pointer; background: none; border: none;
+          font-family: 'DM Sans', sans-serif; padding: 0;
+          transition: color .18s;
+        }
+        .lg-forgot:hover { color: #4338ca; text-decoration: underline; }
+
+        .lg-inp-wrap { position: relative; }
         .lg-inp {
-          width:100%; padding:13px 16px;
-          background:rgba(255,255,255,0.04); border:1.5px solid rgba(190,116,190,0.16);
-          border-radius:12px; color:#ede8ff;
-          font-family:'Manrope',sans-serif; font-size:14px;
-          outline:none; transition:border-color .22s,background .22s,box-shadow .22s;
+          width: 100%; padding: 11px 14px;
+          background: #fff; border: 1.5px solid #e2e4ec;
+          border-radius: 10px; color: #0f1117;
+          font-family: 'DM Sans', sans-serif; font-size: 14px;
+          outline: none; transition: border-color .18s, box-shadow .18s;
         }
-        .lg-inp::placeholder { color:rgba(190,116,190,0.22); }
-        .lg-inp:focus, .lg-inp.on {
-          border-color:rgba(144,67,213,0.65); background:rgba(144,67,213,0.07);
-          box-shadow:0 0 0 3px rgba(144,67,213,0.14),0 0 18px rgba(144,67,213,0.08);
+        .lg-inp::placeholder { color: #c0c3d8; }
+        .lg-inp:focus {
+          border-color: #6366f1;
+          box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
         }
-        .lg-eye {
-          position:absolute; right:13px; top:50%; transform:translateY(-50%);
-          background:none; border:none; cursor:pointer; padding:4px;
-          font-size:15px; color:rgba(190,116,190,0.3); transition:color .2s;
+        .lg-inp.has-toggle { padding-right: 76px; }
+
+        .lg-toggle {
+          position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+          background: none; border: none; cursor: pointer;
+          font-size: 12px; color: #8b8fa8;
+          font-family: 'DM Sans', sans-serif; font-weight: 600;
+          padding: 2px 4px; transition: color .18s;
         }
-        .lg-eye:hover { color:rgba(190,116,190,.75); }
+        .lg-toggle:hover { color: #6366f1; }
+
+        /* ── Error box ── */
         .lg-err {
-          display:flex; align-items:center; gap:8px;
-          background:rgba(220,38,38,0.1); border:1px solid rgba(220,38,38,0.28);
-          color:#fca5a5; padding:11px 14px; border-radius:10px;
-          font-size:13px; margin-bottom:17px; line-height:1.4;
+          background: #fef2f2; border: 1px solid #fecaca;
+          color: #dc2626; padding: 10px 14px;
+          border-radius: 10px; font-size: 13.5px;
+          margin-bottom: 14px; line-height: 1.5;
+          display: flex; align-items: flex-start; gap: 8px;
         }
+        .lg-err-icon { flex-shrink: 0; margin-top: 1px; font-size: 14px; }
+
+        /* ── Submit button ── */
         .lg-btn {
-          width:100%; padding:13.5px;
-          background:linear-gradient(135deg,#9043d5 0%,#5119b0 55%,#4d3f72 100%);
-          color:#fff; border:none; border-radius:12px;
-          font-family:'Syne',sans-serif; font-size:15px; font-weight:700;
-          cursor:pointer; letter-spacing:0.2px; margin-top:6px;
-          box-shadow:0 8px 28px rgba(144,67,213,0.45);
-          transition:box-shadow .28s,background .28s;
-          position:relative; overflow:hidden;
+          width: 100%; padding: 13px;
+          background: #4f46e5; color: #fff;
+          border: none; border-radius: 10px;
+          font-family: 'DM Sans', sans-serif;
+          font-size: 15px; font-weight: 600;
+          cursor: pointer; margin-top: 6px;
+          transition: background .2s, box-shadow .2s, transform .12s;
+          box-shadow: 0 4px 14px rgba(79,70,229,0.3);
+          display: flex; align-items: center; justify-content: center; gap: 8px;
         }
-        .lg-btn::after  { content:''; position:absolute; inset:0; background:linear-gradient(180deg,rgba(255,255,255,0.1) 0%,transparent 60%); border-radius:inherit; pointer-events:none; }
-        .lg-btn::before { content:''; position:absolute; top:0; left:-100%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.14),transparent); transform:skewX(-20deg); transition:left .55s; }
-        .lg-btn:hover:not(:disabled)::before { left:160%; }
-        .lg-btn:hover:not(:disabled) { box-shadow:0 12px 36px rgba(144,67,213,0.62); background:linear-gradient(135deg,#a050e5 0%,#6028c5 55%,#5a4a82 100%); }
-        .lg-btn:disabled { opacity:.48; cursor:not-allowed; }
-        .lg-div { display:flex; align-items:center; gap:12px; margin:22px 0; color:rgba(190,116,190,0.22); font-size:10.5px; letter-spacing:1px; }
-        .lg-div::before,.lg-div::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,transparent,rgba(190,116,190,0.18),transparent); }
-        .lg-sw { text-align:center; font-size:13px; color:rgba(190,116,190,0.38); }
-        .lg-sw button { background:none; border:none; cursor:pointer; font-family:'Manrope',sans-serif; font-size:13px; font-weight:700; color:#c87bff; transition:color .2s; }
-        .lg-sw button:hover { color:#d89bff; text-decoration:underline; }
-        @media (max-width:680px) {
-          .lg-left { display:none; }
-          .lg-wrap  { width:calc(100vw - 32px); min-height:unset; }
-          .lg-right { padding:36px 26px; }
+        .lg-btn:hover:not(:disabled) {
+          background: #4338ca;
+          box-shadow: 0 6px 20px rgba(79,70,229,0.4);
+          transform: translateY(-1px);
+        }
+        .lg-btn:active:not(:disabled) { transform: translateY(0); }
+        .lg-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+        .lg-spinner {
+          width: 15px; height: 15px;
+          border: 2px solid rgba(255,255,255,0.3);
+          border-top-color: #fff; border-radius: 50%;
+          animation: lgSpin .7s linear infinite;
+        }
+        @keyframes lgSpin { to { transform: rotate(360deg); } }
+
+        /* ── Sign up link ── */
+        .lg-sw {
+          text-align: center; margin-top: 18px;
+          font-size: 13.5px; color: #8b8fa8;
+        }
+        .lg-sw button {
+          background: none; border: none; cursor: pointer;
+          font-family: 'DM Sans', sans-serif;
+          font-size: 13.5px; font-weight: 600; color: #4f46e5;
+          transition: color .18s;
+        }
+        .lg-sw button:hover { color: #4338ca; text-decoration: underline; }
+
+        /* ── OAuth redirecting banner ── */
+        .lg-redirecting {
+          background: rgba(99,102,241,0.06);
+          border: 1px solid rgba(99,102,241,0.2);
+          border-radius: 10px; padding: 10px 14px;
+          font-size: 13px; color: #6366f1; margin-bottom: 14px;
+          display: flex; align-items: center; gap: 10px;
+        }
+
+        /* ── Responsive ── */
+        @media (max-width: 768px) {
+          .lg-root { grid-template-columns: 1fr; }
+          .lg-left { display: none; }
+          .lg-right { padding: 32px 20px; }
+        }
+        @media (max-width: 440px) {
+          .lg-oauth { grid-template-columns: 1fr; }
         }
       `}</style>
 
       <div className="lg-root">
-        <canvas className="lg-canvas" ref={canvasRef} />
 
-        {Array.from({ length: 20 }).map((_, i) => (
-          <div key={i} className="lg-pt" style={{
-            width: `${2 + Math.random() * 3}px`,
-            height: `${2 + Math.random() * 3}px`,
-            left: `${Math.random() * 100}%`,
-            animationDuration: `${14 + Math.random() * 12}s`,
-            animationDelay: `${Math.random() * 20}s`,
-          }} />
-        ))}
+        {/* ── Left branding panel ── */}
+        <div className="lg-left">
+          <div className="lg-brand">Cargo<span>Rent</span></div>
 
-        <div className="lg-wrap">
-          {/* ── Left branding panel ───────────────────────────────── */}
-          <div className="lg-left">
-            <div>
-              <div className="lg-logo">
-                <div className="lg-logo-icon">🚘</div>
-                <div>
-                  <div className="lg-brand-name">CARGO<span>RENT</span></div>
-                  <div className="lg-brand-sub">Fleet Management Platform</div>
-                </div>
-              </div>
-              <div className="lg-tagline">Drive<br />the <span>future</span><br />of fleet.</div>
+          <div className="lg-left-body">
+            <div className="lg-tagline">
+              Welcome<br />back to<br /><em>your fleet.</em>
             </div>
-            <div className="lg-feats">
-              {['AI-based trust scoring', 'Multi-vendor fleet control', 'Zero hidden charges', 'Real-time booking tracking'].map(f => (
-                <div className="lg-feat" key={f}><div className="lg-feat-pip" />{f}</div>
+            <div className="lg-desc">
+              Sign in to manage bookings, track your vehicles, and stay on top of every trip.
+            </div>
+            <div className="lg-features">
+              {[
+                'Real-time booking tracking',
+                'AI-based trust scoring',
+                'Multi-vendor fleet control',
+                'Zero hidden charges',
+              ].map(f => (
+                <div className="lg-feature" key={f}>
+                  <div className="lg-feature-dot" />
+                  {f}
+                </div>
               ))}
             </div>
           </div>
 
-          {/* ── Right form panel ──────────────────────────────────── */}
-          <div className="lg-right">
-            <div className="lg-title">Welcome back</div>
-            <div className="lg-sub">Sign in to your CargoRent account</div>
+          <div className="lg-status">
+            <div className="lg-status-dot" />
+            <span className="lg-status-text">All systems operational</span>
+          </div>
+        </div>
 
-            {error && (
-              <div className="lg-err">
-                <span>⚠️</span>
-                <span>{error}</span>
+        {/* ── Right form panel ── */}
+        <div className="lg-right">
+          <div className="lg-form-wrap">
+
+            <div className="lg-title">Sign in</div>
+            <div className="lg-sub">Enter your credentials to access your account.</div>
+
+            {/* ── OAuth redirecting feedback ── */}
+            {oauthLoading && (
+              <div className="lg-redirecting">
+                <div className="lg-spinner" style={{ borderColor: 'rgba(99,102,241,0.3)', borderTopColor: '#6366f1' }} />
+                Redirecting to {oauthLoading === 'google' ? 'Google' : 'GitHub'}…
               </div>
             )}
 
+            {/* ── OAuth buttons ── */}
+            <div className="lg-oauth">
+              <button
+                type="button"
+                className="lg-oauth-btn google"
+                onClick={() => handleOAuth('google')}
+                disabled={!!oauthLoading || loading}
+              >
+                {oauthLoading === 'google' ? (
+                  <div className="lg-oauth-spinner" />
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                  </svg>
+                )}
+                Google
+              </button>
+
+              <button
+                type="button"
+                className="lg-oauth-btn github"
+                onClick={() => handleOAuth('github')}
+                disabled={!!oauthLoading || loading}
+              >
+                {oauthLoading === 'github' ? (
+                  <div className="lg-oauth-spinner" />
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2A10 10 0 002 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0012 2z" />
+                  </svg>
+                )}
+                GitHub
+              </button>
+            </div>
+
+            <div className="lg-divider"><span>or continue with email</span></div>
+
+            {/* ── Error ── */}
+            {error && (
+              <div className="lg-err">
+                <span className="lg-err-icon">⚠</span>
+                {error}
+              </div>
+            )}
+
+            {/* ── Form ── */}
             <form onSubmit={handleSubmit} noValidate>
+
               <div className="lg-field">
                 <label className="lg-lbl">Email Address</label>
                 <input
-                  className={`lg-inp${focused === 'email' ? ' on' : ''}`}
+                  className="lg-inp"
                   type="email"
-                  placeholder="you@company.com"
+                  placeholder="you@example.com"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onFocus={() => setFocused('email')}
-                  onBlur={() => setFocused('')}
+                  onChange={e => { setEmail(e.target.value); setError(''); }}
                   required
                   autoFocus
+                  autoComplete="email"
                 />
               </div>
 
               <div className="lg-field">
-                <label className="lg-lbl">Password</label>
+                <div className="lg-lbl">
+                  <span>Password</span>
+                  <button
+                    type="button"
+                    className="lg-forgot"
+                    onClick={() => onNavigateForgot?.()}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="lg-inp-wrap">
                   <input
-                    className={`lg-inp${focused === 'pw' ? ' on' : ''}`}
+                    className="lg-inp has-toggle"
                     type={showPw ? 'text' : 'password'}
                     placeholder="Enter your password"
                     value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    onFocus={() => setFocused('pw')}
-                    onBlur={() => setFocused('')}
+                    onChange={e => { setPassword(e.target.value); setError(''); }}
                     required
-                    style={{ paddingRight: 44 }}
+                    autoComplete="current-password"
                   />
-                  <button type="button" className="lg-eye" onClick={() => setShowPw(s => !s)}>
-                    {showPw ? '🙈' : '👁'}
+                  <button
+                    type="button"
+                    className="lg-toggle"
+                    onClick={() => setShowPw(s => !s)}
+                  >
+                    {showPw ? 'Hide' : 'Show'}
                   </button>
                 </div>
               </div>
 
-              <button className="lg-btn" type="submit" disabled={loading}>
-                {loading ? 'Signing in…' : 'Sign In →'}
+              <button className="lg-btn" type="submit" disabled={!canSubmit}>
+                {loading
+                  ? <><div className="lg-spinner" /> Signing in…</>
+                  : 'Sign In'
+                }
               </button>
             </form>
-
-            <div className="lg-div">or</div>
 
             <div className="lg-sw">
               Don't have an account?{' '}
               <button type="button" onClick={onNavigateRegister}>Create account</button>
             </div>
+
           </div>
         </div>
       </div>
